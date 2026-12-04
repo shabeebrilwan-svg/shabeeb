@@ -11,8 +11,8 @@
 .brand{display:flex;align-items:center;gap:12px}.mark{width:43px;height:43px;border-radius:14px;background:linear-gradient(135deg,var(--blue),var(--purple));display:grid;place-items:center;color:white;font-weight:800}
 h1,h2{font-family:'Space Grotesk',sans-serif}h1{font-size:clamp(25px,4vw,35px);margin:0}.sub,.hint{color:var(--muted);font-size:13px;line-height:1.65}.card{background:white;border:1px solid white;border-radius:22px;padding:25px;box-shadow:var(--shadow);margin-bottom:18px}
 .login{max-width:430px;margin:9vh auto}.hidden{display:none!important}label{display:block;font-size:12px;font-weight:700;margin:16px 0 7px}
-input,textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:13px 14px;font:inherit;font-size:14px;outline:none;background:#fbfcff;color:var(--ink)}
-input:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px #527dff18}textarea{min-height:80px;resize:vertical}
+input,textarea,select{width:100%;border:1px solid var(--line);border-radius:12px;padding:13px 14px;font:inherit;font-size:14px;outline:none;background:#fbfcff;color:var(--ink)}
+input:focus,textarea:focus,select:focus{border-color:var(--blue);box-shadow:0 0 0 3px #527dff18}textarea{min-height:80px;resize:vertical}
 button,.button{border:0;border-radius:12px;padding:12px 17px;background:var(--blue);color:white;font:700 13px 'DM Sans';cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 button.secondary{background:#eff2ff;color:#405ed0}button:disabled{opacity:.55;cursor:wait}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.full{grid-column:1/-1}.head{display:flex;justify-content:space-between;align-items:center;gap:12px}.head h2{font-size:19px;margin:0}
@@ -38,6 +38,16 @@ button.secondary{background:#eff2ff;color:#405ed0}button:disabled{opacity:.55;cu
 <div><label>Automatic popup</label><select name="notice_enabled"><option value="false">Disabled</option><option value="true">Enabled</option></select></div>
 <div><label>Popup title</label><input name="notice_title" placeholder="A quick notice"></div>
 </div><p class="hint">When enabled, the notice appears automatically once per browser session. Visitors can close it.</p></section>
+<section class="card" id="birthdayManager"><div class="head"><h2>Private birthday surprise</h2><span class="hint">Create a private link for your surprise page</span></div>
+<div class="fields">
+<div><label>Birthday surprise</label><select id="birthdayEnabled"><option value="false">Disabled</option><option value="true">Enabled</option></select></div>
+<div><label>Recipient name</label><input id="birthdayRecipient" placeholder="A special person"></div>
+<div class="full"><label>Surprise page title</label><input id="birthdayTitle" placeholder="A little surprise for you..."></div>
+<div class="full"><label>Personal birthday message</label><textarea id="birthdayMessage" placeholder="Write your birthday message here..."></textarea></div>
+<div class="full"><label>Private link</label><input id="birthdayLink" type="text" readonly placeholder="Save settings to create your private link"></div>
+</div>
+<div class="row" style="margin-top:16px"><button type="button" id="saveBirthday">Save birthday settings</button><button type="button" id="copyBirthday" class="secondary">Copy private link</button><button type="button" id="newBirthdayLink" class="secondary">Generate new private link</button></div>
+<p class="hint">When disabled, the link stops working. Anyone who has the private link can open it, so only share it with the intended person. Generating a new link invalidates the previous one after you save.</p><div id="birthdayStatus" class="status"></div></section>
 <section class="card"><div class="head"><h2>Profile photo</h2><span class="hint">JPG / PNG / WebP · max 5 MB</span></div>
 <div class="row" style="margin-top:18px"><img id="photoPreview" src="https://placehold.co/220?text=Profile" alt="Preview"><div style="flex:1;min-width:200px"><p class="hint">Upload a new portrait. It will be saved in Supabase Storage and displayed on your live portfolio.</p><label>Choose image</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp"><p><button type="button" id="upload">Upload profile photo</button></p></div></div><div id="photoStatus" class="status"></div></section>
 <form id="contentForm">
@@ -66,7 +76,7 @@ const $=id=>document.getElementById(id);
 function msg(id,text,kind=""){$(id).textContent=text;$(id).className="status "+kind}
 function show(user){$("loginPanel").classList.toggle("hidden",!!user);$("editor").classList.toggle("hidden",!user);$("logout").classList.toggle("hidden",!user)}
 async function load(){msg("saveStatus","Loading…");const {data,error}=await db.from("portfolio_content").select("content_key,content_value");if(error){msg("saveStatus",error.message,"err");return}
-const values=Object.fromEntries((data||[]).map(r=>[r.content_key,r.content_value]));keys.forEach(k=>{const el=document.querySelector(`[name="${k}"]`);if(el)el.value=values[k]??(el.type==="color"?el.value:(el.name==="notice_enabled"?"false":""))});if(values.profile_image_url)$("photoPreview").src=values.profile_image_url;msg("saveStatus","Saved content loaded.","ok")}
+const values=Object.fromEntries((data||[]).map(r=>[r.content_key,r.content_value]));keys.forEach(k=>{const el=document.querySelector(`[name="${k}"]`);if(el)el.value=values[k]??(el.type==="color"?el.value:(el.name==="notice_enabled"?"false":""))});if(values.profile_image_url)$("photoPreview").src=values.profile_image_url;msg("saveStatus","Saved content loaded.","ok");await loadBirthday()}
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();msg("loginStatus","Signing in…");const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error){msg("loginStatus",error.message,"err");return}show(true);load()});
 $("logout").addEventListener("click",async()=>{await db.auth.signOut();show(false)});
 $("contentForm").addEventListener("submit",async e=>{e.preventDefault();$("save").disabled=true;msg("saveStatus","Saving…");const rows=keys.map(k=>({content_key:k,content_value:document.querySelector(`[name="${k}"]`).value}));const {error}=await db.from("portfolio_content").upsert(rows,{onConflict:"content_key"});$("save").disabled=false;if(error){msg("saveStatus",error.message,"err");return}msg("saveStatus","Changes saved. Refresh your portfolio to see them.","ok")});
@@ -76,5 +86,17 @@ $("upload").addEventListener("click",async()=>{const f=$("photo").files[0];if(!f
 $("upload").disabled=true;msg("photoStatus","Uploading…");const ext=f.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";const path=`profile/profile-${Date.now()}.${ext}`;
 const {error:upErr}=await db.storage.from("portfolio-media").upload(path,f,{contentType:f.type});if(upErr){$("upload").disabled=false;msg("photoStatus",upErr.message,"err");return}
 const {data}=db.storage.from("portfolio-media").getPublicUrl(path);const {error}=await db.from("portfolio_content").upsert({content_key:"profile_image_url",content_value:data.publicUrl},{onConflict:"content_key"});$("upload").disabled=false;if(error){msg("photoStatus",error.message,"err");return}$("photoPreview").src=data.publicUrl;$("photo").value="";msg("photoStatus","Profile photo updated!","ok")});
+// Private birthday surprise manager. Its table is never directly readable by visitors.
+let birthdayToken = "";
+function makeBirthdayToken(){const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("")}
+function refreshBirthdayLink(){const link=$("birthdayLink");link.value=birthdayToken?`${location.origin}/birthday.html?key=${encodeURIComponent(birthdayToken)}`:""}
+async function loadBirthday(){msg("birthdayStatus","Loading birthday settings…");const {data,error}=await db.from("birthday_settings").select("*").eq("id",1).maybeSingle();if(error){msg("birthdayStatus",error.message,"err");return}
+if(data){birthdayToken=data.access_token||makeBirthdayToken();$("birthdayEnabled").value=String(data.enabled);$("birthdayRecipient").value=data.recipient_name||"";$("birthdayTitle").value=data.title||"";$("birthdayMessage").value=data.message||""}
+else{birthdayToken=makeBirthdayToken();$("birthdayEnabled").value="false";$("birthdayRecipient").value="";$("birthdayTitle").value="";$("birthdayMessage").value=""}
+refreshBirthdayLink();msg("birthdayStatus",data?"Birthday settings loaded.":"Set up your birthday surprise, then save.","ok")}
+$("newBirthdayLink").addEventListener("click",()=>{birthdayToken=makeBirthdayToken();refreshBirthdayLink();msg("birthdayStatus","New link generated. Save settings to activate it; the previous link will stop working.","ok")});
+$("copyBirthday").addEventListener("click",async()=>{if(!birthdayToken){msg("birthdayStatus","Save settings first to create the link.","err");return}try{await navigator.clipboard.writeText($("birthdayLink").value);msg("birthdayStatus","Private link copied.","ok")}catch(e){$("birthdayLink").select();msg("birthdayStatus","Select and copy the link manually.")}});
+$("saveBirthday").addEventListener("click",async()=>{if(!birthdayToken)birthdayToken=makeBirthdayToken();const button=$("saveBirthday");button.disabled=true;msg("birthdayStatus","Saving birthday settings…");const row={id:1,enabled:$("birthdayEnabled").value==="true",access_token:birthdayToken,recipient_name:$("birthdayRecipient").value.trim(),title:$("birthdayTitle").value.trim(),message:$("birthdayMessage").value.trim(),updated_at:new Date().toISOString()};const {error}=await db.from("birthday_settings").upsert(row,{onConflict:"id"});button.disabled=false;if(error){msg("birthdayStatus",error.message,"err");return}refreshBirthdayLink();msg("birthdayStatus",row.enabled?"Saved! Your private birthday link is active.":"Saved! Birthday link is now disabled.","ok")});
+
 (async()=>{const {data:{session}}=await db.auth.getSession();show(session?.user||null);if(session?.user)await load()})();db.auth.onAuthStateChange((_e,s)=>show(s?.user||null));
 </script></body></html>
